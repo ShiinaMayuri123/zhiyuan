@@ -1,0 +1,64 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { buttonVariants } from "@/components/ui/button";
+import { LogoutButton } from "./logout-button";
+
+type Role = "loading" | "visitor" | "owner";
+
+export function TopBar({ siteTitle }: { siteTitle: string }) {
+  const pathname = usePathname();
+  const [role, setRole] = useState<Role>("loading");
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch("/api/auth/session")
+      .then((response) => response.json())
+      .then((body: unknown) => {
+        if (cancelled) return;
+        const owner = !!body && typeof body === "object" && "role" in body && body.role === "owner";
+        setRole(owner ? "owner" : "visitor");
+      })
+      .catch(() => {
+        if (!cancelled) setRole("visitor");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname]);
+
+  return (
+    <header className="sticky top-0 z-40 border-b border-border/80 bg-background/90 backdrop-blur">
+      <div className="mx-auto flex h-14 max-w-6xl items-center gap-2 px-4 lg:px-6">
+        <Link href="/" className="font-heading text-xl tracking-wide text-primary">
+          {siteTitle}
+        </Link>
+        <nav className="ml-auto flex items-center gap-1 overflow-x-auto sm:gap-2">
+          <Link href="/directory" className="px-2 text-sm text-muted-foreground hover:text-foreground">
+            目录
+          </Link>
+          {role === "owner" ? (
+            <>
+              <Link href="/drafts" className="px-2 text-sm text-muted-foreground hover:text-foreground">
+                草稿
+              </Link>
+              <Link href="/domains" className="px-2 text-sm text-muted-foreground hover:text-foreground">
+                领域
+              </Link>
+              <Link href="/write" className={buttonVariants({ size: "sm" })}>
+                写一篇
+              </Link>
+              <LogoutButton />
+            </>
+          ) : (
+            <Link href="/login" className={buttonVariants({ variant: "outline", size: "sm" })}>
+              登录
+            </Link>
+          )}
+        </nav>
+      </div>
+    </header>
+  );
+}

@@ -1,0 +1,282 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-app-sans), "PingFang SC", "Noto Sans SC", "Noto Sans CJK SC", sans-serif;
+  --font-mono: var(--font-app-mono), ui-monospace, monospace;
+  --font-heading: var(--font-app-serif), "Songti SC", "Noto Serif SC", "Noto Serif CJK SC", serif;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  --background: oklch(0.965 0.016 88);
+  --foreground: oklch(0.28 0.02 55);
+  --card: oklch(0.985 0.01 92);
+  --card-foreground: oklch(0.28 0.02 55);
+  --popover: oklch(0.985 0.01 92);
+  --popover-foreground: oklch(0.28 0.02 55);
+  --primary: oklch(0.48 0.13 32);
+  --primary-foreground: oklch(0.98 0.01 90);
+  --secondary: oklch(0.93 0.016 85);
+  --secondary-foreground: oklch(0.28 0.02 55);
+  --muted: oklch(0.93 0.014 85);
+  --muted-foreground: oklch(0.48 0.02 60);
+  --accent: oklch(0.92 0.02 165);
+  --accent-foreground: oklch(0.32 0.04 165);
+  --destructive: oklch(0.52 0.16 28);
+  --border: oklch(0.86 0.02 80);
+  --input: oklch(0.86 0.02 80);
+  --ring: oklch(0.48 0.13 32);
+  --chart-1: oklch(0.48 0.13 32);
+  --chart-2: oklch(0.42 0.05 165);
+  --chart-3: oklch(0.7 0.08 80);
+  --chart-4: oklch(0.55 0.04 60);
+  --chart-5: oklch(0.35 0.03 55);
+  --radius: 0.7rem;
+  --sidebar: oklch(0.965 0.016 88);
+  --sidebar-foreground: oklch(0.28 0.02 55);
+  --sidebar-primary: oklch(0.48 0.13 32);
+  --sidebar-primary-foreground: oklch(0.98 0.01 90);
+  --sidebar-accent: oklch(0.93 0.016 85);
+  --sidebar-accent-foreground: oklch(0.28 0.02 55);
+  --sidebar-border: oklch(0.86 0.02 80);
+  --sidebar-ring: oklch(0.48 0.13 32);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-sans);
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+.markdown-body {
+  font-size: 1.05rem;
+  line-height: 1.85;
+}
+
+.markdown-body h2,
+.markdown-body h3 {
+  font-family: var(--font-heading);
+  scroll-margin-top: 5rem;
+  line-height: 1.35;
+}
+
+.markdown-body h2 {
+  margin-top: 2.2rem;
+  font-size: 1.6rem;
+}
+
+.markdown-body h3 {
+  margin-top: 1.6rem;
+  font-size: 1.25rem;
+}
+
+.markdown-body p,
+.markdown-body ul,
+.markdown-body ol,
+.markdown-body blockquote,
+.markdown-body table {
+  margin: 1rem 0;
+}
+
+.markdown-body a {
+  color: var(--primary);
+  text-underline-offset: 3px;
+}
+
+.markdown-body ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+
+.markdown-body ol {
+  list-style: decimal;
+  padding-left: 1.25rem;
+}
+
+.markdown-body blockquote {
+  border-left: 3px solid var(--primary);
+  padding-left: 1rem;
+  color: var(--muted-foreground);
+}
+
+.markdown-body img,
+.markdown-body .mermaid svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.markdown-body img {
+  border-radius: 12px;
+}
+
+.markdown-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.markdown-body th,
+.markdown-body td {
+  border-bottom: 1px solid var(--border);
+  padding: 0.45rem 0.6rem;
+  text-align: left;
+}
+
+.markdown-body :not(pre) > code {
+  border-radius: 0.35rem;
+  background: var(--muted);
+  padding: 0.1rem 0.35rem;
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+.code-block {
+  margin: 1.2rem 0;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #241e18;
+  color: #f3efe6;
+}
+
+.code-label {
+  display: block;
+  padding: 0.45rem 0.9rem 0;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #c7b8a3;
+}
+
+.code-block pre {
+  margin: 0;
+  overflow-x: auto;
+  padding: 0.8rem 0.95rem 1rem;
+}
+
+.code-block code {
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  line-height: 1.65;
+}
+
+.hljs-keyword,
+.hljs-selector-tag {
+  color: #e39b8f;
+}
+
+.hljs-string,
+.hljs-attr {
+  color: #e6c98a;
+}
+
+.hljs-number,
+.hljs-literal {
+  color: #d7a07a;
+}
+
+.hljs-comment {
+  color: #9a8d7d;
+}
+
+.hljs-title,
+.hljs-function,
+.hljs-section {
+  color: #f2d7c4;
+}
+
+.hljs-built_in,
+.hljs-type {
+  color: #9dcec4;
+}
+
+.mermaid {
+  margin: 1.2rem 0;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fffdf8;
+  padding: 0.75rem;
+}
+
+.broken-image {
+  color: var(--muted-foreground);
+  font-size: 0.9rem;
+}
+
+.cm-editor {
+  min-height: 62vh;
+  background: transparent;
+}
+
+.cm-scroller {
+  font-family: var(--font-sans);
+  line-height: 1.75;
+}
+
+.cm-content {
+  padding: 0.75rem 0 2rem;
+}
+
+.cm-gutters {
+  border: none;
+  background: transparent;
+  color: var(--muted-foreground);
+}
+
+.cm-activeLine,
+.cm-activeLineGutter {
+  background: transparent;
+}
+
+.cm-focused {
+  outline: none;
+}
