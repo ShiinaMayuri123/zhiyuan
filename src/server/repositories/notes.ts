@@ -1,12 +1,15 @@
 import "server-only";
-import { and, desc, eq, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { DirectoryDomain, DirectoryNote } from "@/lib/directory";
 import { excerptOf } from "@/lib/excerpt";
 import type { Viewer } from "../auth/viewer";
 import { isOwner } from "../auth/viewer";
 import { getDb } from "../db";
 import { domains, notes, type NoteStatus } from "../db/schema";
-import { AppError, isForeignKeyViolation, isUniqueViolation } from "../errors";
+import { normalizeHex } from "@/lib/domain-color";
+import { AppError, isForeignKeyViolation, isUniqueViolation, uniqueConstraint } from "../errors";
+import { invalidatePublicTextCache } from "../public-text-cache";
+import { syncNoteLinks } from "../services/note-links";
 import type { NoteWrite } from "../validation";
 
 export type NoteRecord = {
@@ -37,6 +40,16 @@ export type NoteSummary = {
 };
 
 export type BackupNote = NoteRecord & { domainSlug: string | null };
+
+export type PublishedCorpusNote = {
+  title: string;
+  slug: string;
+  content: string;
+  excerpt: string;
+  domainId: string | null;
+  domainName: string | null;
+  domainSort: number | null;
+};
 
 function mapNote(row: typeof notes.$inferSelect): NoteRecord {
   return {
@@ -157,6 +170,7 @@ export async function listDirectory(
       description: row.description,
       parentId: row.parentId,
       sortOrder: row.sortOrder,
+      colorHex: normalizeHex(row.colorHex),
     })),
     notes: noteRows,
   };
@@ -187,18 +201,27 @@ async function writeNote(
     updatedAt: new Date(),
   };
   try {
-    const rows = existingId
-      ? await getDb().update(notes).set(values).where(and(eq(notes.id, existingId), eq(notes.authorId, viewer.userId))).returning()
-      : await getDb()
-          .insert(notes)
-          .values({ ...values, authorId: viewer.userId, status: "draft" })
-          .returning();
-    const row = rows[0];
-    if (!row) throw new AppError(404, "没有找到这篇文章");
-    return mapNote(row);
+    const saved = await getDb().transaction(async (tx) => {
+      const rows = existingId
+        ? await tx
+            .update(notes)
+            .set(values)
+            .where(and(eq(notes.id, existingId), eq(notes.authorId, viewer.userId)))
+            .returning()
+        : await tx
+            .insert(notes)
+            .values({ ...values, authorId: viewer.userId, status: "draft" })
+            .returning();
+      const row = rows[0];
+      if (!row) throw new AppError(404, "没有找到这篇文章");
+      await syncNoteLinks(tx, { id: row.id, title: row.title, content: row.content });
+      return row;
+    });
+    invalidatePublicTextCache();
+    return mapNote(saved);
   } catch (error) {
     if (error instanceof AppError) throw error;
-    if (isUniqueViolation(error)) throw new AppError(409, "这个链接已经有文章用了");
+    if (isUniqueViolation(error) || uniqueConstraint(error)) throw new AppError(409, duplicateNoteMessage(error));
     if (isForeignKeyViolation(error)) throw new AppError(400, "领域不存在");
     throw error;
   }
@@ -231,6 +254,7 @@ export async function setPublished(viewer: Viewer, slug: string, published: bool
     .returning();
   const row = rows[0];
   if (!row) throw new AppError(404, "没有找到这篇文章");
+  invalidatePublicTextCache();
   return mapNote(row);
 }
 
@@ -239,6 +263,79 @@ export async function deleteNote(viewer: Viewer, slug: string): Promise<void> {
   const current = await getNoteBySlug(viewer, slug);
   if (!current) throw new AppError(404, "没有找到这篇文章");
   await getDb().delete(notes).where(eq(notes.id, current.id));
+  invalidatePublicTextCache();
+}
+
+export async function listPublishedCorpus(viewer: Viewer): Promise<PublishedCorpusNote[]> {
+  if (viewer.role !== "visitor" && viewer.role !== "owner") throw new AppError(401, "请先登录");
+  return getDb()
+    .select({
+      title: notes.title,
+      slug: notes.slug,
+      content: notes.content,
+      excerpt: notes.excerpt,
+      domainId: notes.domainId,
+      domainName: domains.name,
+      domainSort: domains.sortOrder,
+    })
+    .from(notes)
+    .leftJoin(domains, eq(notes.domainId, domains.id))
+    .where(eq(notes.status, "published"))
+    .orderBy(asc(domains.sortOrder), asc(notes.title));
+}
+
+export async function resolveWikilinks(
+  viewer: Viewer,
+  titles: string[],
+): Promise<Map<string, { slug: string }>> {
+  const unique = [...new Set(titles.map((title) => title.trim()).filter((title) => title.length > 0))];
+  const resolved = new Map<string, { slug: string }>();
+  if (unique.length === 0) return resolved;
+  const rows = await getDb()
+    .select({
+      title: notes.title,
+      slug: notes.slug,
+      status: notes.status,
+      authorId: notes.authorId,
+    })
+    .from(notes)
+    .where(inArray(notes.title, unique));
+  for (const row of rows) {
+    if (!viewerMayRead(viewer, row)) continue;
+    resolved.set(row.title, { slug: row.slug });
+  }
+  return resolved;
+}
+
+export async function searchTitles(
+  viewer: Viewer,
+  query: string,
+): Promise<Array<{ title: string; status: NoteStatus }>> {
+  requireOwner(viewer);
+  const q = query.trim().slice(0, 120);
+  const filters = [eq(notes.authorId, viewer.userId)];
+  if (q) {
+    const pattern = `%${q.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+    filters.push(sql`${notes.title} ILIKE ${pattern} ESCAPE '\\'`);
+  }
+  return getDb()
+    .select({ title: notes.title, status: notes.status })
+    .from(notes)
+    .where(and(...filters))
+    .orderBy(desc(notes.updatedAt))
+    .limit(20);
+}
+
+function duplicateNoteMessage(error: unknown): string {
+  const name = uniqueConstraint(error);
+  if (name === "notes_title_unique") return "已经有一篇笔记用了这个标题";
+  if (errorText(error).includes("notes_title_unique")) return "已经有一篇笔记用了这个标题";
+  return "这个链接已经有文章用了";
+}
+
+function errorText(error: unknown): string {
+  if (error instanceof Error) return `${error.message}\n${errorText(error.cause)}`;
+  return "";
 }
 
 export function toEditorNote(note: NoteRecord) {

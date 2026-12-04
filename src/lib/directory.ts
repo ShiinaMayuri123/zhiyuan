@@ -5,6 +5,7 @@ export type DirectoryDomain = {
   description: string;
   parentId: string | null;
   sortOrder: number;
+  colorHex: string;
 };
 
 export type DirectoryNote = {

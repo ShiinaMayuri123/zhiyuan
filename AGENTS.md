@@ -4,7 +4,7 @@
 
 ## 1. 范围
 
-当前只做 PRD 第 7.1 节 Phase 1。不要实现第 7.2、7.3 节列出的能力，也不要为它们预留可调用的解析器、页面或数据表。
+当前做到 PRD 第 7.1 与 7.2 节。不要实现第 7.3 节：邀请码、注册审批、站内 AI、embeddings、RAG、MCP、API key。
 
 ## 2. 语言与类型
 
@@ -36,18 +36,18 @@
 
 ### 5.2 提交
 
-Conventional Commits，本期 scope 固定为 `p1`：
+Conventional Commits。Phase 1 用 `p1`，Phase 2 用 `p2`：
 
 ```
 feat(p1): ...
-fix(p1): ...
-docs(p1): ...
-chore(p1): ...
+feat(p2): ...
+fix(p2): ...
+docs(p2): ...
 ```
 
 ### 5.3 阶段验收
 
-Phase 1 做完时，在回复中给出验收清单，并写入 `docs/phase-1-acceptance.md`。清单必须包含：
+Phase 1 的验收清单在 `docs/phase-1-acceptance.md`。Phase 2 的验收清单在 `docs/phase-2-acceptance.md`。清单必须包含：
 
 - 实际运行的命令和结果（通过、失败、跳过）
 - 对照 PRD 第 7.1 节 DoD 的逐条操作、观察到的结果、结论
@@ -88,8 +88,6 @@ docker compose exec app npm run backup
 
 ## 7. 不要做的事
 
-- 不解析 `[[wikilink]]`，不做自动补全
-- 不做局部图或全局图
-- 不做 `/llms.txt`、`/raw/:slug.md`
 - 不做 embeddings、RAG、向量检索，即使数据库镜像带 pgvector
-- 不做 MCP、邀请码、注册和成员审批
+- 不做站内 AI 对话
+- 不做 MCP、API key、邀请码、注册和成员审批

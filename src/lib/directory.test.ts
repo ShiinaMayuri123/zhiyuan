@@ -4,8 +4,8 @@ import { buildDirectory, type DirectoryDomain, type DirectoryNote } from "./dire
 
 test("nests domains and leaves unknown notes uncategorized", () => {
   const domains: DirectoryDomain[] = [
-    { id: "a", name: "技术", slug: "tech", description: "", parentId: null, sortOrder: 0 },
-    { id: "b", name: "前端", slug: "fe", description: "", parentId: "a", sortOrder: 0 },
+    { id: "a", name: "技术", slug: "tech", description: "", parentId: null, sortOrder: 0, colorHex: "#3B82F6" },
+    { id: "b", name: "前端", slug: "fe", description: "", parentId: "a", sortOrder: 0, colorHex: "#8D3A2C" },
   ];
   const notes: DirectoryNote[] = [
     { title: "组件", slug: "components", domainId: "b" },

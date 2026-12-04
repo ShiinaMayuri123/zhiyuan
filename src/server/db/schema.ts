@@ -1,4 +1,6 @@
+import { sql } from "drizzle-orm";
 import {
+  check,
   foreignKey,
   index,
   integer,
@@ -6,6 +8,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -29,6 +32,7 @@ export const domains = pgTable(
     description: text("description").notNull().default(""),
     parentId: uuid("parent_id"),
     sortOrder: integer("sort_order").notNull().default(0),
+    colorHex: text("color_hex").notNull().default("#3B82F6"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -39,6 +43,7 @@ export const domains = pgTable(
       name: "domains_parent_id_fk",
     }).onDelete("restrict"),
     index("domains_parent_id_idx").on(table.parentId),
+    check("domains_color_hex_check", sql`${table.colorHex} ~ '^#[0-9A-Fa-f]{6}$'`),
   ],
 );
 
@@ -46,7 +51,7 @@ export const notes = pgTable(
   "notes",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    title: text("title").notNull(),
+    title: text("title").notNull().unique(),
     slug: text("slug").notNull().unique(),
     content: text("content").notNull().default(""),
     excerpt: text("excerpt").notNull().default(""),
@@ -62,6 +67,25 @@ export const notes = pgTable(
   (table) => [
     index("notes_status_published_idx").on(table.status, table.publishedAt),
     index("notes_domain_id_idx").on(table.domainId),
+  ],
+);
+
+export const noteLinks = pgTable(
+  "note_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sourceNoteId: uuid("source_note_id")
+      .notNull()
+      .references(() => notes.id, { onDelete: "cascade" }),
+    targetNoteId: uuid("target_note_id").references(() => notes.id, { onDelete: "set null" }),
+    targetTitleRaw: text("target_title_raw").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("note_links_source_title_unique").on(table.sourceNoteId, table.targetTitleRaw),
+    index("note_links_source_idx").on(table.sourceNoteId),
+    index("note_links_target_idx").on(table.targetNoteId),
+    index("note_links_target_title_idx").on(table.targetTitleRaw),
   ],
 );
 

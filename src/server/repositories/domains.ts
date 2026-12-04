@@ -1,5 +1,6 @@
 import "server-only";
 import { eq } from "drizzle-orm";
+import { domainColor, normalizeHex } from "@/lib/domain-color";
 import type { DirectoryDomain } from "@/lib/directory";
 import { suggestSlug } from "@/lib/slug";
 import type { Viewer } from "../auth/viewer";
@@ -17,6 +18,7 @@ function mapDomain(row: typeof domains.$inferSelect): DirectoryDomain {
     description: row.description,
     parentId: row.parentId,
     sortOrder: row.sortOrder,
+    colorHex: normalizeHex(row.colorHex),
   };
 }
 
@@ -72,6 +74,7 @@ export async function createDomain(viewer: Viewer, input: DomainWrite): Promise<
         slug: await uniqueSlug(input.name),
         description: input.description,
         parentId: input.parentId,
+        colorHex: domainColor((await loadAll()).length),
       })
       .returning();
     const row = rows[0];

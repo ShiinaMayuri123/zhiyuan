@@ -280,3 +280,16 @@
 .cm-focused {
   outline: none;
 }
+
+.cm-tooltip.cm-tooltip-autocomplete {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.7rem;
+  background: var(--popover);
+  color: var(--popover-foreground);
+}
+
+.cm-tooltip-autocomplete ul li[aria-selected] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}

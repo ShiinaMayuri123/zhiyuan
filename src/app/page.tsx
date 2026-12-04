@@ -25,6 +25,14 @@ export default async function HomePage() {
         <p className="text-sm text-primary">个人知识库</p>
         <h1 className="mt-2 font-heading text-4xl tracking-tight text-balance">{env.SITE_TITLE}</h1>
         <p className="mt-4 max-w-xl text-lg leading-relaxed text-muted-foreground">{env.SITE_DESCRIPTION}</p>
+        <p className="mt-6 flex flex-wrap gap-4 text-sm">
+          <Link href="/graph" className="text-primary">
+            知识星图
+          </Link>
+          <Link href="/directory" className="text-primary">
+            文章目录
+          </Link>
+        </p>
       </section>
       <section className="mt-8">
         <h2 className="font-heading text-2xl">最近公开</h2>

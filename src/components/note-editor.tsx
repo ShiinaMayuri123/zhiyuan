@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { suggestSlug } from "@/lib/slug";
 import { MAX_IMAGE_BYTES } from "@/lib/uploads";
+import { wikilinkCompletion } from "./wikilink-completion";
 
 export type EditorDomain = { id: string; name: string; depth: number };
 
@@ -72,13 +73,14 @@ export function NoteEditor({ initial, domains }: { initial: EditorInitial; domai
       state: EditorState.create({
         doc: initial.content,
         extensions: [
+          wikilinkCompletion,
           lineNumbers(),
           history(),
           markdown({ codeLanguages: languages }),
           syntaxHighlighting(defaultHighlightStyle),
           keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
           EditorView.lineWrapping,
-          placeholder("从这里开始写。支持 Markdown。粘贴或拖入图片会直接上传。"),
+          placeholder("从这里开始写。支持 Markdown。输入 [[ 可以补全已有标题。粘贴或拖入图片会直接上传。"),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) setContent(update.state.doc.toString());
           }),

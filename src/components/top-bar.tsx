@@ -39,6 +39,9 @@ export function TopBar({ siteTitle }: { siteTitle: string }) {
           <Link href="/directory" className="px-2 text-sm text-muted-foreground hover:text-foreground">
             目录
           </Link>
+          <Link href="/graph" className="px-2 text-sm text-muted-foreground hover:text-foreground">
+            星图
+          </Link>
           {role === "owner" ? (
             <>
               <Link href="/drafts" className="px-2 text-sm text-muted-foreground hover:text-foreground">
