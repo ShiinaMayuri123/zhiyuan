@@ -4,7 +4,7 @@ import { domainColor, normalizeHex } from "@/lib/domain-color";
 import type { DirectoryDomain } from "@/lib/directory";
 import { suggestSlug } from "@/lib/slug";
 import type { Viewer } from "../auth/viewer";
-import { isOwner } from "../auth/viewer";
+import { assertPublicReader, requireOwner } from "../auth/viewer";
 import { getDb } from "../db";
 import { domains } from "../db/schema";
 import { AppError, isUniqueViolation } from "../errors";
@@ -22,8 +22,8 @@ function mapDomain(row: typeof domains.$inferSelect): DirectoryDomain {
   };
 }
 
-async function assertOwner(viewer: Viewer): Promise<void> {
-  if (!isOwner(viewer)) throw new AppError(401, "请先登录");
+function assertOwner(viewer: Viewer): void {
+  requireOwner(viewer);
 }
 
 async function loadAll(): Promise<DirectoryDomain[]> {
@@ -59,8 +59,14 @@ async function uniqueSlug(name: string): Promise<string> {
 }
 
 export async function listDomains(viewer: Viewer): Promise<DirectoryDomain[]> {
-  if (viewer.role !== "visitor" && viewer.role !== "owner") throw new AppError(401, "请先登录");
+  assertPublicReader(viewer);
   return loadAll();
+}
+
+export async function findDomainIdBySlug(viewer: Viewer, slug: string): Promise<string | null> {
+  requireOwner(viewer);
+  const rows = await getDb().select({ id: domains.id }).from(domains).where(eq(domains.slug, slug)).limit(1);
+  return rows[0]?.id ?? null;
 }
 
 export async function createDomain(viewer: Viewer, input: DomainWrite): Promise<DirectoryDomain> {

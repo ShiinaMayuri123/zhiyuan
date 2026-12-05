@@ -37,6 +37,10 @@ services:
       BACKUP_RCLONE_REMOTE: ${BACKUP_RCLONE_REMOTE:-}
       BACKUP_GIT_REMOTE: ${BACKUP_GIT_REMOTE:-}
       BACKUP_GIT_BRANCH: ${BACKUP_GIT_BRANCH:-main}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      CHAT_MODEL: ${CHAT_MODEL:-gpt-4o-mini}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
       NODE_ENV: production
     volumes:
       - uploads:/app/data/uploads

@@ -4,7 +4,7 @@ import path from "node:path";
 import { eq, inArray } from "drizzle-orm";
 import { STORED_NAME } from "@/lib/uploads";
 import type { Viewer } from "../auth/viewer";
-import { isOwner } from "../auth/viewer";
+import { assertPublicReader, requireOwner } from "../auth/viewer";
 import { getEnv } from "../env";
 import { getDb } from "../db";
 import { assets } from "../db/schema";
@@ -44,7 +44,7 @@ export function assetPath(storedName: string): string {
 }
 
 export async function saveAsset(viewer: Viewer, file: File, noteId: string | null): Promise<AssetRecord> {
-  if (!isOwner(viewer)) throw new AppError(401, "请先登录");
+  requireOwner(viewer);
   const { buffer, image } = await readImageFile(file);
   const storedName = randomStoredName(image.ext);
   const root = uploadRoot();
@@ -67,7 +67,7 @@ export async function saveAsset(viewer: Viewer, file: File, noteId: string | nul
 }
 
 export async function getAssetByStoredName(viewer: Viewer, storedName: string): Promise<AssetRecord | null> {
-  if (viewer.role !== "visitor" && viewer.role !== "owner") throw new AppError(401, "请先登录");
+  assertPublicReader(viewer);
   if (!STORED_NAME.test(storedName)) return null;
   const rows = await getDb().select().from(assets).where(eq(assets.storedName, storedName)).limit(1);
   const row = rows[0];
@@ -75,13 +75,13 @@ export async function getAssetByStoredName(viewer: Viewer, storedName: string): 
 }
 
 export async function listAllAssets(viewer: Viewer): Promise<AssetRecord[]> {
-  if (!isOwner(viewer)) throw new AppError(401, "请先登录");
+  requireOwner(viewer);
   const rows = await getDb().select().from(assets);
   return rows.map(mapAsset);
 }
 
 export async function attachAssetsInContent(viewer: Viewer, noteId: string, content: string): Promise<void> {
-  if (!isOwner(viewer)) throw new AppError(401, "请先登录");
+  requireOwner(viewer);
   const names = new Set<string>();
   const pattern = /\/assets\/([a-f0-9]{32}\.(?:jpg|png|gif|webp))/g;
   for (const match of content.matchAll(pattern)) {

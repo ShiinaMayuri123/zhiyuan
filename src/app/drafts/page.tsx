@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { SiteShell } from "@/components/site-shell";
 import { formatDate } from "@/lib/format";
+import { redirectUnlessOwner } from "@/server/auth/page-guard";
 import { getViewer } from "@/server/auth/viewer";
 import { listDrafts } from "@/server/repositories/notes";
 import { loadDirectory } from "@/server/shell";
@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "草稿" };
 
 export default async function DraftsPage() {
   const viewer = await getViewer();
-  if (viewer.role !== "owner") redirect("/login?next=/drafts");
+  redirectUnlessOwner(viewer, "/drafts");
   const [directory, drafts] = await Promise.all([loadDirectory(viewer), listDrafts(viewer)]);
   return (
     <SiteShell

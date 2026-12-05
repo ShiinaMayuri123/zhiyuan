@@ -2,13 +2,15 @@ import "server-only";
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { DirectoryDomain, DirectoryNote } from "@/lib/directory";
 import { excerptOf } from "@/lib/excerpt";
+import { suggestSlug } from "@/lib/slug";
 import type { Viewer } from "../auth/viewer";
-import { isOwner } from "../auth/viewer";
+import { assertPublicReader, isOwner, requireOwner } from "../auth/viewer";
 import { getDb } from "../db";
 import { domains, notes, type NoteStatus } from "../db/schema";
 import { normalizeHex } from "@/lib/domain-color";
 import { AppError, isForeignKeyViolation, isUniqueViolation, uniqueConstraint } from "../errors";
 import { invalidatePublicTextCache } from "../public-text-cache";
+import { scheduleNoteIngest } from "../services/ingest";
 import { syncNoteLinks } from "../services/note-links";
 import type { NoteWrite } from "../validation";
 
@@ -67,10 +69,6 @@ function mapNote(row: typeof notes.$inferSelect): NoteRecord {
   };
 }
 
-function requireOwner(viewer: Viewer): asserts viewer is Extract<Viewer, { role: "owner" }> {
-  if (!isOwner(viewer)) throw new AppError(401, "请先登录");
-}
-
 async function slugTaken(slug: string, exceptId?: string): Promise<boolean> {
   const filters = exceptId ? and(eq(notes.slug, slug), ne(notes.id, exceptId)) : eq(notes.slug, slug);
   const rows = await getDb().select({ id: notes.id }).from(notes).where(filters).limit(1);
@@ -110,7 +108,7 @@ export async function getNoteBySlug(viewer: Viewer, slug: string): Promise<NoteR
 }
 
 export async function listPublished(viewer: Viewer): Promise<NoteSummary[]> {
-  if (viewer.role !== "visitor" && viewer.role !== "owner") throw new AppError(401, "请先登录");
+  assertPublicReader(viewer);
   const rows = await getDb()
     .select({
       id: notes.id,
@@ -156,7 +154,7 @@ export async function listDrafts(viewer: Viewer): Promise<NoteSummary[]> {
 export async function listDirectory(
   viewer: Viewer,
 ): Promise<{ domains: DirectoryDomain[]; notes: DirectoryNote[] }> {
-  if (viewer.role !== "visitor" && viewer.role !== "owner") throw new AppError(401, "请先登录");
+  assertPublicReader(viewer);
   const domainRows = await getDb().select().from(domains);
   const noteRows = await getDb()
     .select({ title: notes.title, slug: notes.slug, domainId: notes.domainId })
@@ -218,6 +216,7 @@ async function writeNote(
       return row;
     });
     invalidatePublicTextCache();
+    scheduleNoteIngest(saved.id);
     return mapNote(saved);
   } catch (error) {
     if (error instanceof AppError) throw error;
@@ -255,6 +254,7 @@ export async function setPublished(viewer: Viewer, slug: string, published: bool
   const row = rows[0];
   if (!row) throw new AppError(404, "没有找到这篇文章");
   invalidatePublicTextCache();
+  scheduleNoteIngest(row.id);
   return mapNote(row);
 }
 
@@ -267,7 +267,7 @@ export async function deleteNote(viewer: Viewer, slug: string): Promise<void> {
 }
 
 export async function listPublishedCorpus(viewer: Viewer): Promise<PublishedCorpusNote[]> {
-  if (viewer.role !== "visitor" && viewer.role !== "owner") throw new AppError(401, "请先登录");
+  assertPublicReader(viewer);
   return getDb()
     .select({
       title: notes.title,
@@ -336,6 +336,67 @@ function duplicateNoteMessage(error: unknown): string {
 function errorText(error: unknown): string {
   if (error instanceof Error) return `${error.message}\n${errorText(error.cause)}`;
   return "";
+}
+
+async function uniqueSlugFromTitle(title: string): Promise<string> {
+  const base = suggestSlug(title).slice(0, 60) || "note";
+  if (!(await slugTaken(base))) return base;
+  for (let index = 2; index < 50; index += 1) {
+    const candidate = `${base}-${index}`.slice(0, 80);
+    if (!(await slugTaken(candidate))) return candidate;
+  }
+  throw new AppError(409, "无法生成不重复的链接");
+}
+
+export async function createMcpDraft(
+  viewer: Viewer,
+  input: { title: string; content: string; domainId: string | null },
+): Promise<NoteRecord> {
+  requireOwner(viewer);
+  return writeNote(viewer, {
+    title: input.title,
+    slug: await uniqueSlugFromTitle(input.title),
+    content: input.content,
+    domainId: input.domainId,
+  });
+}
+
+export async function getOwnedNote(
+  viewer: Viewer,
+  ref: { slug?: string; title?: string },
+): Promise<NoteRecord | null> {
+  requireOwner(viewer);
+  const filters = [eq(notes.authorId, viewer.userId)];
+  if (ref.slug) filters.push(eq(notes.slug, ref.slug));
+  else if (ref.title) filters.push(eq(notes.title, ref.title));
+  else return null;
+  const rows = await getDb().select().from(notes).where(and(...filters)).limit(1);
+  const row = rows[0];
+  return row ? mapNote(row) : null;
+}
+
+export async function listNotesForOwner(
+  viewer: Viewer,
+  filter: { status: "all" | "draft" | "published"; domainSlug: string | null },
+): Promise<Array<{ title: string; slug: string; status: NoteStatus; excerpt: string; domainSlug: string | null }>> {
+  requireOwner(viewer);
+  const filters = [eq(notes.authorId, viewer.userId)];
+  if (filter.status === "draft" || filter.status === "published") filters.push(eq(notes.status, filter.status));
+  if (filter.domainSlug) filters.push(eq(domains.slug, filter.domainSlug));
+  const rows = await getDb()
+    .select({
+      title: notes.title,
+      slug: notes.slug,
+      status: notes.status,
+      excerpt: notes.excerpt,
+      domainSlug: domains.slug,
+    })
+    .from(notes)
+    .leftJoin(domains, eq(notes.domainId, domains.id))
+    .where(and(...filters))
+    .orderBy(desc(notes.updatedAt))
+    .limit(100);
+  return rows;
 }
 
 export function toEditorNote(note: NoteRecord) {
