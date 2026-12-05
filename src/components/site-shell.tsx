@@ -20,7 +20,7 @@ export function SiteShell({
   children: ReactNode;
 }) {
   return (
-    <div className="mx-auto grid w-full max-w-6xl gap-8 px-4 py-8 lg:grid-cols-[220px_minmax(0,1fr)_190px] lg:px-6">
+    <div className="mx-auto grid w-full max-w-7xl gap-8 px-4 py-8 lg:grid-cols-[220px_minmax(0,1fr)_280px] lg:px-6">
       <aside className="hidden lg:block">
         <p className="mb-3 text-xs tracking-[0.18em] text-muted-foreground">目录</p>
         <DirectoryTree tree={tree} uncategorized={uncategorized} currentSlug={currentSlug} />

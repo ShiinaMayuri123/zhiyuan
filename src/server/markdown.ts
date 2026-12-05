@@ -9,7 +9,8 @@ import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { unified } from "unified";
 import { visit } from "unist-util-visit";
-import type { Heading, Root as MdRoot } from "mdast";
+import type { Heading, Link, PhrasingContent, Root as MdRoot, Text as MdText } from "mdast";
+import { splitWikilinkText } from "@/lib/wikilink";
 import { ASSET_SRC } from "@/lib/uploads";
 
 export type TocItem = { depth: 2 | 3; text: string; id: string };
@@ -33,6 +34,43 @@ function headingId(text: string, used: Map<string, number>): string {
   const seen = used.get(base) ?? 0;
   used.set(base, seen + 1);
   return seen === 0 ? `h-${base}` : `h-${base}-${seen}`;
+}
+
+function isPhrasingParent(parent: { type: string }): parent is { type: string; children: PhrasingContent[] } {
+  return (
+    parent.type === "paragraph" ||
+    parent.type === "heading" ||
+    parent.type === "emphasis" ||
+    parent.type === "strong" ||
+    parent.type === "delete" ||
+    parent.type === "tableCell" ||
+    parent.type === "linkReference" ||
+    parent.type === "footnoteDefinition"
+  );
+}
+
+function remarkWikilinks(resolved: ReadonlyMap<string, { slug: string }>) {
+  return (tree: MdRoot) => {
+    visit(tree, "text", (node: MdText, index, parent) => {
+      if (!parent || index === undefined || !node.value.includes("[[")) return;
+      if (!isPhrasingParent(parent)) return;
+      const parts = splitWikilinkText(node.value);
+      if (parts.every((part) => part.kind === "text")) return;
+      const children: PhrasingContent[] = parts.map((part) => {
+        if (part.kind === "text") return { type: "text", value: part.value };
+        const target = resolved.get(part.title);
+        if (!target) return { type: "text", value: part.display };
+        const link: Link = {
+          type: "link",
+          url: `/notes/${encodeURIComponent(target.slug)}`,
+          children: [{ type: "text", value: part.display }],
+        };
+        return link;
+      });
+      parent.children.splice(index, 1, ...children);
+      return index + children.length;
+    });
+  };
 }
 
 function remarkHeadings(toc: TocItem[]) {
@@ -168,11 +206,15 @@ const schema: Schema = {
   },
 };
 
-export async function renderMarkdown(markdown: string): Promise<{ html: string; toc: TocItem[] }> {
+export async function renderMarkdown(
+  markdown: string,
+  resolved: ReadonlyMap<string, { slug: string }> = new Map(),
+): Promise<{ html: string; toc: TocItem[] }> {
   const toc: TocItem[] = [];
   const file = await unified()
     .use(remarkParse)
     .use(remarkGfm)
+    .use(remarkWikilinks, resolved)
     .use(remarkHeadings, toc)
     .use(remarkRehype)
     .use(rehypeMermaid)

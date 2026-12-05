@@ -1,14 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { LocalGraph } from "@/components/local-graph";
 import { MarkdownView } from "@/components/markdown-view";
 import { SiteShell } from "@/components/site-shell";
 import { Toc } from "@/components/toc";
 import { buttonVariants } from "@/components/ui/button";
+import type { GraphPayload } from "@/lib/graph";
 import { formatDate } from "@/lib/format";
 import { getViewer } from "@/server/auth/viewer";
-import { renderMarkdown } from "@/server/markdown";
+import { getNoteGraph } from "@/server/repositories/graph";
 import { getNoteBySlug } from "@/server/repositories/notes";
+import { renderNoteContent } from "@/server/services/render-note";
 import { loadDirectory } from "@/server/shell";
 
 type Params = { params: Promise<{ slug: string }> };
@@ -28,13 +31,27 @@ export default async function NotePage({ params }: Params) {
   const viewer = await getViewer();
   const note = await getNoteBySlug(viewer, decodeURIComponent(slug));
   if (!note) notFound();
-  const [directory, rendered] = await Promise.all([loadDirectory(viewer), renderMarkdown(note.content)]);
+  const [directory, rendered, graph] = await Promise.all([
+    loadDirectory(viewer),
+    renderNoteContent(viewer, note.content),
+    getNoteGraph(viewer, note.id),
+  ]);
+  const local = graph?.graph ?? emptyGraph(note.id);
+  const backlinks = graph?.backlinks ?? [];
   return (
     <SiteShell
       tree={directory.tree}
       uncategorized={directory.uncategorized}
       currentSlug={note.slug}
-      aside={<Toc items={rendered.toc} />}
+      aside={
+        <div className="space-y-8">
+          <LocalGraph data={local} />
+          <div>
+            <p className="mb-3 text-xs tracking-[0.18em] text-muted-foreground">大纲</p>
+            <Toc items={rendered.toc} />
+          </div>
+        </div>
+      }
     >
       {rendered.toc.length > 0 ? (
         <details className="mb-6 rounded-lg border border-border bg-card p-3 lg:hidden">
@@ -64,7 +81,31 @@ export default async function NotePage({ params }: Params) {
         <div className="mt-6">
           <MarkdownView html={rendered.html} />
         </div>
+        <div className="mt-10 lg:hidden">
+          <LocalGraph data={local} />
+        </div>
+        <section className="mt-12 border-t border-border pt-6">
+          <h2 className="font-heading text-2xl">引用了本篇的笔记</h2>
+          {backlinks.length === 0 ? (
+            <p className="mt-3 text-sm text-muted-foreground">还没有其他笔记引用这篇。</p>
+          ) : (
+            <ul className="mt-3 space-y-2">
+              {backlinks.map((item) => (
+                <li key={item.slug}>
+                  <Link href={`/notes/${encodeURIComponent(item.slug)}`} className="text-primary">
+                    {item.title}
+                  </Link>
+                  {item.status === "draft" ? <span className="ml-2 text-xs text-muted-foreground">草稿</span> : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </article>
     </SiteShell>
   );
+}
+
+function emptyGraph(centerId: string): GraphPayload {
+  return { centerId, nodes: [], links: [], legend: [] };
 }

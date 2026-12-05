@@ -114,7 +114,10 @@ export function DomainManager({ domains }: { domains: Array<DirectoryDomain & { 
         {domains.map((domain) => (
           <li key={domain.id} className="flex items-start justify-between gap-3 py-3" style={{ paddingLeft: domain.depth * 16 }}>
             <div>
-              <p className="font-medium">{domain.name}</p>
+              <p className="flex items-center gap-2 font-medium">
+                <span className="inline-block size-2.5 rounded-full" style={{ backgroundColor: domain.colorHex }} aria-hidden />
+                {domain.name}
+              </p>
               {domain.description ? <p className="text-sm text-muted-foreground">{domain.description}</p> : null}
             </div>
             <Button variant="ghost" size="sm" onClick={() => setRemoving(domain)}>
