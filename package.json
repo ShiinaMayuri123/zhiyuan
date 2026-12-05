@@ -8,7 +8,7 @@
     "start": "next start -H 0.0.0.0 -p 3000",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --conditions=react-server --test src/lib/slug.test.ts src/lib/directory.test.ts src/lib/wikilink.test.ts src/lib/llms-format.test.ts src/server/markdown.test.ts src/server/auth/session.test.ts src/server/offsite.test.ts src/server/repositories/visibility.test.ts src/server/repositories/links.test.ts",
+    "test": "tsx --conditions=react-server --test src/lib/slug.test.ts src/lib/directory.test.ts src/lib/wikilink.test.ts src/lib/llms-format.test.ts src/lib/chunk.test.ts src/lib/search-needles.test.ts src/lib/vector.test.ts src/lib/ai-prompt.test.ts src/lib/mcp-config.test.ts src/server/markdown.test.ts src/server/auth/session.test.ts src/server/auth/api-key.test.ts src/server/offsite.test.ts src/server/repositories/visibility.test.ts src/server/repositories/links.test.ts src/server/repositories/access.test.ts src/server/repositories/isolation.test.ts",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx --conditions=react-server scripts/seed.ts",
     "backup": "tsx --conditions=react-server scripts/backup.ts"

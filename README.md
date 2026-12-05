@@ -1,6 +1,6 @@
 # 知园
 
-个人云端知识库。主人在浏览器里写 Markdown，草稿只对自己可见；一键发布后，访客能在首页、目录和三栏阅读页看到。已发布笔记会按 `[[双链]]` 连成星图，并用 `/llms.txt` 给外部网页 AI 读取。规格见 `PRD.md`，工程约定见 `AGENTS.md`。当前做到 Phase 2。
+个人云端知识库。主人在浏览器里写 Markdown，草稿只对自己可见；一键发布后，访客能在首页、目录和三栏阅读页看到。已发布笔记会按 `[[双链]]` 连成星图，并用 `/llms.txt` 给外部网页 AI 读取。受邀成员可以在站内提问，主人可以用 API key 接远程 MCP。规格见 `PRD.md`，工程约定见 `AGENTS.md`。当前做到 Phase 3。
 
 ## 本地运行
 
@@ -77,6 +77,30 @@ docker compose up -d --build
 - `GET /raw/<slug>.md`：单篇已发布 Markdown。未发布返回纯文本 404，不是 403，也不返回 HTML。
 
 这三条文本接口只列出已发布笔记。笔记保存、发布或撤回后，进程内缓存会清空。
+
+## Phase 3
+
+在 `.env` 里按需填写（不要把真实密钥提交进仓库）：
+
+```bash
+LLM_BASE_URL=https://api.openai.com/v1
+LLM_API_KEY=
+CHAT_MODEL=gpt-4o-mini
+EMBEDDING_MODEL=text-embedding-3-small
+```
+
+`LLM_API_KEY` 为空时站点仍能启动。问答会提示尚未配置，并且不扣每日次数。向量列固定 1536 维。
+
+- `/login`：登录，或凭邀请码注册；没有邀请码则提交申请，等主人在 `/admin/access` 批准。
+- `/admin/access`：邀请码、用户配额与停用、重建向量索引、MCP 密钥和客户端配置。
+- `/ai`：已登录的成员和主人使用。成员只能检索已公开笔记，并且受每日配额限制。
+- `POST /api/mcp`：`Authorization: Bearer` API key。工具为 `search_notes`、`get_note`、`list_notes`、`create_draft`（永远是私密草稿）。
+
+验收脚本（需要开发服务器，以及一个可用的或本地模拟的大模型接口）：
+
+```bash
+npx tsx --conditions=react-server scripts/verify-phase3.ts
+```
 
 ## 对照 Phase 1 验收
 

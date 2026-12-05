@@ -25,7 +25,17 @@ const notFoundHtml = `<!DOCTYPE html>
 </html>`;
 
 export async function middleware(request: NextRequest) {
-  const match = request.nextUrl.pathname.match(/^\/notes\/([^/]+)$/);
+  const { pathname } = request.nextUrl;
+  if (pathname === "/ai" || pathname.startsWith("/admin")) {
+    if (!request.cookies.get("kb_session")?.value) {
+      const login = request.nextUrl.clone();
+      login.pathname = "/login";
+      login.search = `?next=${encodeURIComponent(pathname)}`;
+      return NextResponse.redirect(login);
+    }
+    return NextResponse.next();
+  }
+  const match = pathname.match(/^\/notes\/([^/]+)$/);
   const slug = match?.[1];
   if (!slug) return NextResponse.next();
   const probe = new URL(`/api/notes/${slug}/visible`, request.nextUrl.origin);
@@ -47,5 +57,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/notes/:slug"],
+  matcher: ["/notes/:slug", "/ai", "/admin/:path*"],
 };
