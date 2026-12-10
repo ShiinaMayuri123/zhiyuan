@@ -7,8 +7,9 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
+    # 只绑本机，避免把数据库直接暴露到公网。
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -16,15 +17,13 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+    networks:
+      - zhiyuan
 
   app:
     build: .
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     environment:
-      # Reach Postgres through the published host port. Direct bridge access to
-      # the db container can time out when the host firewall drops forwarded traffic.
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@host.docker.internal:5432/${POSTGRES_DB}
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       SESSION_SECRET: ${SESSION_SECRET}
       OWNER_EMAIL: ${OWNER_EMAIL}
       OWNER_PASSWORD: ${OWNER_PASSWORD}
@@ -37,26 +36,32 @@ services:
       BACKUP_RCLONE_REMOTE: ${BACKUP_RCLONE_REMOTE:-}
       BACKUP_GIT_REMOTE: ${BACKUP_GIT_REMOTE:-}
       BACKUP_GIT_BRANCH: ${BACKUP_GIT_BRANCH:-main}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      CHAT_MODEL: ${CHAT_MODEL:-gpt-4o-mini}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
       NODE_ENV: production
+      ZHIYUAN_SKIP_PREFLIGHT: ${ZHIYUAN_SKIP_PREFLIGHT:-}
     volumes:
       - uploads:/app/data/uploads
       - backups:/app/data/backups
     depends_on:
       db:
         condition: service_healthy
+    # 调试用，仅本机。公网流量走 Nginx。
     ports:
-      - "43125:3000"
+      - "127.0.0.1:43125:3000"
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
       timeout: 5s
       retries: 20
       start_period: 40s
+    networks:
+      - zhiyuan
 
   nginx:
     image: nginx:1.27-alpine
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     ports:
       - "43124:80"
     volumes:
@@ -64,8 +69,14 @@ services:
     depends_on:
       app:
         condition: service_healthy
+    networks:
+      - zhiyuan
 
 volumes:
   pgdata:
   uploads:
   backups:
+
+networks:
+  zhiyuan:
+    driver: bridge

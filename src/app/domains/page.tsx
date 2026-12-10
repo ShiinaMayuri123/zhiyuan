@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { DomainManager } from "@/components/domain-manager";
 import { SiteShell } from "@/components/site-shell";
+import { redirectUnlessOwner } from "@/server/auth/page-guard";
 import { getViewer } from "@/server/auth/viewer";
 import { loadDirectory } from "@/server/shell";
 
@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "领域" };
 
 export default async function DomainsPage() {
   const viewer = await getViewer();
-  if (viewer.role !== "owner") redirect("/login?next=/domains");
+  redirectUnlessOwner(viewer, "/domains");
   const directory = await loadDirectory(viewer);
   return (
     <SiteShell

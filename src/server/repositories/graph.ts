@@ -4,10 +4,9 @@ import { alias } from "drizzle-orm/pg-core";
 import { UNCATEGORIZED_COLOR, UNCATEGORIZED_DOMAIN_ID, normalizeHex } from "@/lib/domain-color";
 import type { Backlink, GraphLegendItem, GraphLink, GraphNode, GraphPayload } from "@/lib/graph";
 import type { Viewer } from "../auth/viewer";
-import { isOwner } from "../auth/viewer";
+import { assertPublicReader, isOwner } from "../auth/viewer";
 import { getDb } from "../db";
 import { domains, noteLinks, notes, type NoteStatus } from "../db/schema";
-import { AppError } from "../errors";
 
 type NoteRow = {
   id: string;
@@ -21,7 +20,7 @@ type NoteRow = {
 };
 
 function assertReader(viewer: Viewer): void {
-  if (viewer.role !== "visitor" && viewer.role !== "owner") throw new AppError(401, "请先登录");
+  assertPublicReader(viewer);
 }
 
 function mayRead(viewer: Viewer, row: { status: NoteStatus; authorId: string }): boolean {

@@ -32,6 +32,11 @@ export default async function HomePage() {
           <Link href="/directory" className="text-primary">
             文章目录
           </Link>
+          {viewer.role !== "visitor" ? (
+            <Link href="/ai" data-nav="ai" className="text-primary">
+              站内问答
+            </Link>
+          ) : null}
         </p>
       </section>
       <section className="mt-8">

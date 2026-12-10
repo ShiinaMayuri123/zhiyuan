@@ -31,6 +31,7 @@ export type EditorInitial = {
   title: string;
   slug: string;
   content: string;
+  excerpt: string;
   domainId: string | null;
   status: "draft" | "published";
   persisted: boolean;
@@ -40,6 +41,7 @@ type EditorNote = {
   title: string;
   slug: string;
   content: string;
+  excerpt: string;
   domainId: string | null;
   status: "draft" | "published";
 };
@@ -52,10 +54,13 @@ export function NoteEditor({ initial, domains }: { initial: EditorInitial; domai
   const [slug, setSlug] = useState(initial.slug);
   const [slugTouched, setSlugTouched] = useState(initial.persisted);
   const [domainId, setDomainId] = useState(initial.domainId ?? "");
+  const [excerpt, setExcerpt] = useState(initial.excerpt);
   const [content, setContent] = useState(initial.content);
   const [status, setStatus] = useState(initial.status);
   const [persistedSlug, setPersistedSlug] = useState(initial.persisted ? initial.slug : "");
-  const [saved, setSaved] = useState(snapshot(initial.title, initial.slug, initial.content, initial.domainId ?? ""));
+  const [saved, setSaved] = useState(
+    snapshot(initial.title, initial.slug, initial.content, initial.excerpt, initial.domainId ?? ""),
+  );
   const [mode, setMode] = useState<"edit" | "preview">("edit");
   const [previewHtml, setPreviewHtml] = useState("");
   const [pending, setPending] = useState(false);
@@ -64,7 +69,7 @@ export function NoteEditor({ initial, domains }: { initial: EditorInitial; domai
   const [confirmDelete, setConfirmDelete] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const dirty = snapshot(title, slug, content, domainId) !== saved;
+  const dirty = snapshot(title, slug, content, excerpt, domainId) !== saved;
 
   useEffect(() => {
     if (!parentRef.current || viewRef.current) return;
@@ -80,6 +85,11 @@ export function NoteEditor({ initial, domains }: { initial: EditorInitial; domai
           syntaxHighlighting(defaultHighlightStyle),
           keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
           EditorView.lineWrapping,
+          EditorView.theme({
+            "@media (max-width: 640px)": {
+              ".cm-gutters": { display: "none" },
+            },
+          }),
           placeholder("从这里开始写。支持 Markdown。输入 [[ 可以补全已有标题。粘贴或拖入图片会直接上传。"),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) setContent(update.state.doc.toString());
@@ -132,6 +142,33 @@ export function NoteEditor({ initial, domains }: { initial: EditorInitial; domai
   }, [dirty]);
 
   useEffect(() => {
+    if (!dirty) return;
+    function onClick(event: MouseEvent) {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const anchor = target.closest("a[href]");
+      if (!(anchor instanceof HTMLAnchorElement)) return;
+      if (anchor.target === "_blank" || anchor.hasAttribute("download")) return;
+      const href = anchor.getAttribute("href");
+      if (!href || href.startsWith("#") || href.startsWith("mailto:") || href.startsWith("javascript:")) return;
+      let url: URL;
+      try {
+        url = new URL(href, window.location.href);
+      } catch {
+        return;
+      }
+      if (url.origin !== window.location.origin) return;
+      if (url.pathname === window.location.pathname && url.search === window.location.search) return;
+      if (!window.confirm("有未保存的修改，确定离开？")) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, [dirty]);
+
+  useEffect(() => {
     if (mode !== "preview") return;
     const timer = window.setTimeout(() => {
       void fetch("/api/preview", {
@@ -156,7 +193,7 @@ export function NoteEditor({ initial, domains }: { initial: EditorInitial; domai
     setPending(true);
     setError("");
     setNotice("");
-    const payload = { title, slug, content, domainId: domainId || null };
+    const payload = { title, slug, content, excerpt, domainId: domainId || null };
     const creating = persistedSlug === "";
     const response = await fetch(creating ? "/api/notes" : `/api/notes/${encodeURIComponent(persistedSlug)}`, {
       method: creating ? "POST" : "PATCH",
@@ -173,7 +210,8 @@ export function NoteEditor({ initial, domains }: { initial: EditorInitial; domai
     setPersistedSlug(note.slug);
     setSlug(note.slug);
     setStatus(note.status);
-    setSaved(snapshot(note.title, note.slug, note.content, note.domainId ?? ""));
+    setExcerpt(note.excerpt);
+    setSaved(snapshot(note.title, note.slug, note.content, note.excerpt, note.domainId ?? ""));
     setNotice("已保存");
     if (note.slug !== persistedSlug) router.replace(`/write/${encodeURIComponent(note.slug)}`);
     router.refresh();
@@ -218,24 +256,26 @@ export function NoteEditor({ initial, domains }: { initial: EditorInitial; domai
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-6 lg:px-0">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link href="/drafts" className="text-sm text-muted-foreground hover:text-foreground">
-          返回草稿
-        </Link>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm text-muted-foreground">{pending ? "正在保存…" : dirty ? "未保存的修改" : notice || "已保存"}</span>
-          <Button type="button" variant="outline" disabled={pending} onClick={() => void save()}>
-            保存
-          </Button>
-          {status === "published" ? (
-            <Button type="button" variant="outline" disabled={pending} onClick={() => void publish(false)}>
-              撤回为草稿
+      <div className="sticky top-0 z-20 -mx-4 mb-2 border-b border-border/80 bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 lg:mx-0 lg:border-0 lg:bg-transparent lg:px-0 lg:py-0 lg:backdrop-blur-none">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Link href="/drafts" className="text-sm text-muted-foreground hover:text-foreground">
+            返回草稿
+          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm text-muted-foreground">{pending ? "正在保存…" : dirty ? "未保存的修改" : notice || "已保存"}</span>
+            <Button type="button" variant="outline" disabled={pending} onClick={() => void save()}>
+              保存
             </Button>
-          ) : (
-            <Button type="button" disabled={pending} onClick={() => void publish(true)}>
-              发布
-            </Button>
-          )}
+            {status === "published" ? (
+              <Button type="button" variant="outline" disabled={pending} onClick={() => void publish(false)}>
+                撤回为草稿
+              </Button>
+            ) : (
+              <Button type="button" disabled={pending} onClick={() => void publish(true)}>
+                发布
+              </Button>
+            )}
+          </div>
         </div>
       </div>
       {status === "published" && persistedSlug ? (
@@ -287,6 +327,16 @@ export function NoteEditor({ initial, domains }: { initial: EditorInitial; domai
               ))}
             </select>
           </div>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="excerpt">一句话摘要</Label>
+          <Input
+            id="excerpt"
+            value={excerpt}
+            maxLength={280}
+            placeholder="留空则按正文自动生成；公开列表与 llms.txt 会用到"
+            onChange={(event) => setExcerpt(event.target.value)}
+          />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant={mode === "edit" ? "secondary" : "ghost"} size="sm" onClick={() => setMode("edit")}>
@@ -352,8 +402,8 @@ export function NoteEditor({ initial, domains }: { initial: EditorInitial; domai
   );
 }
 
-function snapshot(title: string, slug: string, content: string, domainId: string): string {
-  return JSON.stringify({ title, slug, content, domainId });
+function snapshot(title: string, slug: string, content: string, excerpt: string, domainId: string): string {
+  return JSON.stringify({ title, slug, content, excerpt, domainId });
 }
 
 function imageFile(list: FileList | undefined | null): File | null {
@@ -402,5 +452,6 @@ function noteOf(value: unknown): EditorNote | null {
   if (!("content" in note) || typeof note.content !== "string") return null;
   if (!("status" in note) || (note.status !== "draft" && note.status !== "published")) return null;
   const domainId = "domainId" in note && (typeof note.domainId === "string" || note.domainId === null) ? note.domainId : null;
-  return { title: note.title, slug: note.slug, content: note.content, domainId, status: note.status };
+  const excerpt = "excerpt" in note && typeof note.excerpt === "string" ? note.excerpt : "";
+  return { title: note.title, slug: note.slug, content: note.content, excerpt, domainId, status: note.status };
 }

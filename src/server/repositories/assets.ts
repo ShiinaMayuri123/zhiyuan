@@ -1,13 +1,13 @@
 import "server-only";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, notInArray, or } from "drizzle-orm";
 import { STORED_NAME } from "@/lib/uploads";
 import type { Viewer } from "../auth/viewer";
-import { isOwner } from "../auth/viewer";
+import { assertPublicReader, isOwner, requireOwner } from "../auth/viewer";
 import { getEnv } from "../env";
 import { getDb } from "../db";
-import { assets } from "../db/schema";
+import { assets, notes } from "../db/schema";
 import { AppError } from "../errors";
 import { randomStoredName, readImageFile } from "../images";
 
@@ -18,9 +18,11 @@ export type AssetRecord = {
   mimeType: string;
   sizeBytes: number;
   noteId: string | null;
+  /** True when the linked note is published; false for drafts or unattached uploads. */
+  publiclyReadable: boolean;
 };
 
-function mapAsset(row: typeof assets.$inferSelect): AssetRecord {
+function mapAsset(row: typeof assets.$inferSelect, publiclyReadable: boolean): AssetRecord {
   return {
     id: row.id,
     storedName: row.storedName,
@@ -28,6 +30,7 @@ function mapAsset(row: typeof assets.$inferSelect): AssetRecord {
     mimeType: row.mimeType,
     sizeBytes: row.sizeBytes,
     noteId: row.noteId,
+    publiclyReadable,
   };
 }
 
@@ -44,7 +47,7 @@ export function assetPath(storedName: string): string {
 }
 
 export async function saveAsset(viewer: Viewer, file: File, noteId: string | null): Promise<AssetRecord> {
-  if (!isOwner(viewer)) throw new AppError(401, "请先登录");
+  requireOwner(viewer);
   const { buffer, image } = await readImageFile(file);
   const storedName = randomStoredName(image.ext);
   const root = uploadRoot();
@@ -63,31 +66,78 @@ export async function saveAsset(viewer: Viewer, file: File, noteId: string | nul
     .returning();
   const row = rows[0];
   if (!row) throw new AppError(500, "服务器出错了");
-  return mapAsset(row);
+  return mapAsset(row, false);
 }
 
 export async function getAssetByStoredName(viewer: Viewer, storedName: string): Promise<AssetRecord | null> {
-  if (viewer.role !== "visitor" && viewer.role !== "owner") throw new AppError(401, "请先登录");
+  assertPublicReader(viewer);
   if (!STORED_NAME.test(storedName)) return null;
-  const rows = await getDb().select().from(assets).where(eq(assets.storedName, storedName)).limit(1);
+  const rows = await getDb()
+    .select({
+      asset: assets,
+      noteStatus: notes.status,
+    })
+    .from(assets)
+    .leftJoin(notes, eq(assets.noteId, notes.id))
+    .where(eq(assets.storedName, storedName))
+    .limit(1);
   const row = rows[0];
-  return row ? mapAsset(row) : null;
+  if (!row) return null;
+  const publiclyReadable = row.asset.noteId !== null && row.noteStatus === "published";
+  if (publiclyReadable) return mapAsset(row.asset, true);
+  if (isOwner(viewer)) return mapAsset(row.asset, false);
+  return null;
 }
 
 export async function listAllAssets(viewer: Viewer): Promise<AssetRecord[]> {
-  if (!isOwner(viewer)) throw new AppError(401, "请先登录");
-  const rows = await getDb().select().from(assets);
-  return rows.map(mapAsset);
+  requireOwner(viewer);
+  const rows = await getDb()
+    .select({ asset: assets, noteStatus: notes.status })
+    .from(assets)
+    .leftJoin(notes, eq(assets.noteId, notes.id));
+  return rows.map((row) =>
+    mapAsset(row.asset, row.asset.noteId !== null && row.noteStatus === "published"),
+  );
 }
 
 export async function attachAssetsInContent(viewer: Viewer, noteId: string, content: string): Promise<void> {
-  if (!isOwner(viewer)) throw new AppError(401, "请先登录");
+  requireOwner(viewer);
   const names = new Set<string>();
   const pattern = /\/assets\/([a-f0-9]{32}\.(?:jpg|png|gif|webp))/g;
   for (const match of content.matchAll(pattern)) {
     const name = match[1];
     if (name) names.add(name);
   }
-  if (names.size === 0) return;
-  await getDb().update(assets).set({ noteId }).where(inArray(assets.storedName, [...names]));
+  const listed = [...names];
+  await getDb().transaction(async (tx) => {
+    if (listed.length > 0) {
+      await tx
+        .update(assets)
+        .set({ noteId })
+        .where(and(inArray(assets.storedName, listed), or(isNull(assets.noteId), eq(assets.noteId, noteId))));
+      await tx
+        .update(assets)
+        .set({ noteId: null })
+        .where(and(eq(assets.noteId, noteId), notInArray(assets.storedName, listed)));
+    } else {
+      await tx.update(assets).set({ noteId: null }).where(eq(assets.noteId, noteId));
+    }
+  });
+}
+
+/** Detach/remove files that belong to a note being deleted. */
+export async function deleteAssetsForNote(viewer: Viewer, noteId: string): Promise<void> {
+  requireOwner(viewer);
+  const rows = await getDb().select().from(assets).where(eq(assets.noteId, noteId));
+  if (rows.length === 0) return;
+  await getDb().delete(assets).where(eq(assets.noteId, noteId));
+  await Promise.all(
+    rows.map(async (row) => {
+      try {
+        await unlink(assetPath(row.storedName));
+      } catch {
+        /* file may already be gone */
+      }
+    }),
+  );
 }
