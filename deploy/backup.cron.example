@@ -1,0 +1,4 @@
+# 每天 03:15 在应用容器内打备份包（含异地同步，若已配置）。
+# 复制到 root 的 crontab：crontab -e
+
+15 3 * * * cd /opt/zhiyuan && docker compose exec -T app npm run backup >> /var/log/zhiyuan-backup.log 2>&1

@@ -1,0 +1,7 @@
+# 把 example.com 换成你的域名，证书由 Caddy 自动申请。
+# 本机先 `docker compose up -d --build`，再让 Caddy 反代 43124。
+
+example.com {
+  encode gzip
+  reverse_proxy 127.0.0.1:43124
+}

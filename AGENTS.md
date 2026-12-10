@@ -86,6 +86,8 @@
 2. **第二期（`p2`）**：`[[双链]]` 解析与自动补全、局部/全局星图、`/llms.txt` 与 `/raw/:slug.md`。
 3. **第三期（`p3`）**：邀请码与审批门禁、向量分块与隔离 RAG 问答、远程 MCP 接口。
 
+三期 DoD 已完成后，上线打包与运维改动使用 scope `release`（见 `docs/release-plan.md`、`docs/deploy.md`），不要再假装未到期功能。
+
 ### 5.2 Commit Message 规范
 采用 Conventional Commits，用 scope 标明所属阶段或模块，保持单次提交原子化（一个提交只做一件事，数据库迁移与前端页面尽量拆分）：
 
@@ -137,8 +139,14 @@ docker compose up -d --build
 # 备份。两个远程都为空时仍成功，并打印 offsite sync skipped: no remote configured
 npm run backup
 
+# 从备份包还原（覆盖数据库与 uploads）
+npm run restore -- data/backups/kb-….tar.gz
+
+# 生产密钥预检（NODE_ENV=production 时拒绝 .env.example 占位符）
+npm run preflight
+
 # Phase 3 验收（开发服务器已启动，且 LLM_* 指向可用接口或本地模拟）
 npx tsx --conditions=react-server scripts/verify-phase3.ts
 ```
 
-Phase 3 新增环境变量（只放 `.env`，仓库里只留占位符）：`LLM_BASE_URL`、`LLM_API_KEY`、`CHAT_MODEL`、`EMBEDDING_MODEL`。笔记是否公开仍由 `notes.status` 表示；迁移额外生成 `notes.is_published`，供 `member` 检索 SQL 硬编码过滤。本地 HTTP 保持 `COOKIE_SECURE=false`。
+Phase 3 新增环境变量（只放 `.env`，仓库里只留占位符）：`LLM_BASE_URL`、`LLM_API_KEY`、`CHAT_MODEL`、`EMBEDDING_MODEL`。笔记是否公开仍由 `notes.status` 表示；迁移额外生成 `notes.is_published`，供 `member` 检索 SQL 硬编码过滤。本地 HTTP 保持 `COOKIE_SECURE=false`。上线步骤见 `docs/deploy.md`。
