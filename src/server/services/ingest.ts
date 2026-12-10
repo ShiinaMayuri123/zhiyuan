@@ -7,6 +7,8 @@ import { trackIngest } from "./ingest-queue";
 export async function ingestNote(noteId: string): Promise<number> {
   const note = await readNoteForIngest(noteId);
   if (!note) return 0;
+  // Drop stale chunks before embedding so a failed API call cannot leave old text searchable.
+  await replaceNoteChunks(note.id, { content: note.content, updatedAt: note.updatedAt }, []);
   const pieces = chunkMarkdown(note.content);
   const embeddings = pieces.length === 0 ? null : await embedTexts(pieces.map((piece) => piece.content));
   return replaceNoteChunks(

@@ -4,7 +4,7 @@ import type { Viewer } from "../auth/viewer";
 import { requireAccount } from "../auth/viewer";
 import { AppError } from "../errors";
 import { searchChunks } from "../repositories/chunks";
-import { priorMessages, reserveQuestion, saveAssistantMessage } from "../repositories/chat";
+import { priorMessages, releaseQuestion, reserveQuestion, saveAssistantMessage } from "../repositories/chat";
 import { findUserById } from "../repositories/users";
 import { embedTexts, llmConfigured, streamChat } from "./llm";
 
@@ -57,10 +57,12 @@ export async function chatResponse(viewer: Viewer, input: ChatInput, signal: Abo
   const stream = new ReadableStream({
     async start(controller) {
       const send = (event: string, data: unknown) => controller.enqueue(encodeEvent(event, data));
+      let produced = false;
       try {
         send("meta", { sessionId: reserved.sessionId, remaining: reserved.remaining, citations });
         let full = "";
         for await (const token of streamChat([system, ...history, question], signal)) {
+          produced = true;
           full += token;
           send("token", { text: token });
         }
@@ -73,6 +75,13 @@ export async function chatResponse(viewer: Viewer, input: ChatInput, signal: Abo
         send("done", {});
         controller.close();
       } catch (error: unknown) {
+        if (!produced) {
+          try {
+            await releaseQuestion(reserved.messageId);
+          } catch (releaseError: unknown) {
+            console.error("quota release failed", releaseError instanceof Error ? releaseError.message : "error");
+          }
+        }
         const message = error instanceof AppError ? error.message : "回答生成失败";
         send("error", { message });
         controller.close();

@@ -149,6 +149,13 @@ export async function saveAssistantMessage(input: {
   await getDb().update(aiChatSessions).set({ updatedAt: new Date() }).where(eq(aiChatSessions.id, input.sessionId));
 }
 
+/** Drop a reserved user turn so a failed model call does not consume daily quota. */
+export async function releaseQuestion(messageId: string): Promise<void> {
+  await getDb()
+    .delete(aiChatMessages)
+    .where(and(eq(aiChatMessages.id, messageId), eq(aiChatMessages.role, "user")));
+}
+
 export async function priorMessages(userId: string, sessionId: string, exceptMessageId: string): Promise<LlmTurn[]> {
   const rows = await getDb()
     .select({ id: aiChatMessages.id, role: aiChatMessages.role, content: aiChatMessages.content })

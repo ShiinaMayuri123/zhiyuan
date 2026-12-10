@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { DirectoryDomain, DirectoryNote } from "@/lib/directory";
-import { excerptOf } from "@/lib/excerpt";
+import { publicSummary } from "@/lib/llms-format";
 import { suggestSlug } from "@/lib/slug";
 import type { Viewer } from "../auth/viewer";
 import { assertPublicReader, isOwner, requireOwner } from "../auth/viewer";
@@ -184,6 +184,20 @@ export async function listAllNotes(viewer: Viewer): Promise<BackupNote[]> {
   return rows.map((row) => ({ ...mapNote(row.note), domainSlug: row.domainSlug }));
 }
 
+async function publishedTitleSet(extraTitle?: string): Promise<Set<string>> {
+  const rows = await getDb().select({ title: notes.title }).from(notes).where(eq(notes.status, "published"));
+  const titles = new Set(rows.map((row) => row.title));
+  if (extraTitle?.trim()) titles.add(extraTitle.trim());
+  return titles;
+}
+
+async function excerptForNote(content: string, title: string, manual: string | undefined): Promise<string> {
+  const titles = await publishedTitleSet(title);
+  const trimmed = manual?.trim() ?? "";
+  if (trimmed) return publicSummary(trimmed, titles).slice(0, 280) || trimmed.slice(0, 280);
+  return publicSummary(content, titles);
+}
+
 async function writeNote(
   viewer: Extract<Viewer, { role: "owner" }>,
   input: NoteWrite,
@@ -194,7 +208,7 @@ async function writeNote(
     title: input.title,
     slug: input.slug,
     content: input.content,
-    excerpt: excerptOf(input.content),
+    excerpt: await excerptForNote(input.content, input.title, input.excerpt),
     domainId: input.domainId,
     updatedAt: new Date(),
   };
@@ -242,11 +256,17 @@ export async function setPublished(viewer: Viewer, slug: string, published: bool
   requireOwner(viewer);
   const current = await getNoteBySlug(viewer, slug);
   if (!current) throw new AppError(404, "没有找到这篇文章");
+  // Recompute from body on publish so older leaky auto-excerpts heal.
+  const nextExcerpt = published
+    ? await excerptForNote(current.content, current.title, undefined)
+    : current.excerpt;
   const rows = await getDb()
     .update(notes)
     .set({
       status: published ? "published" : "draft",
-      publishedAt: published ? new Date() : null,
+      // Keep the first-publish timestamp; unpublish must not wipe history.
+      publishedAt: published ? (current.publishedAt ?? new Date()) : current.publishedAt,
+      excerpt: nextExcerpt,
       updatedAt: new Date(),
     })
     .where(eq(notes.id, current.id))
@@ -357,6 +377,7 @@ export async function createMcpDraft(
     title: input.title,
     slug: await uniqueSlugFromTitle(input.title),
     content: input.content,
+    excerpt: "",
     domainId: input.domainId,
   });
 }
@@ -404,6 +425,7 @@ export function toEditorNote(note: NoteRecord) {
     title: note.title,
     slug: note.slug,
     content: note.content,
+    excerpt: note.excerpt,
     domainId: note.domainId,
     status: note.status,
     updatedAt: note.updatedAt.toISOString(),

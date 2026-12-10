@@ -13,7 +13,7 @@ export default async function WritePage() {
   return (
     <NoteEditor
       domains={directory.flatDomains.map((domain) => ({ id: domain.id, name: domain.name, depth: domain.depth }))}
-      initial={{ title: "", slug: "", content: "", domainId: null, status: "draft", persisted: false }}
+      initial={{ title: "", slug: "", content: "", excerpt: "", domainId: null, status: "draft", persisted: false }}
     />
   );
 }

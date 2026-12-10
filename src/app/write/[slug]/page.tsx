@@ -27,6 +27,7 @@ export default async function EditPage({ params }: Params) {
         title: note.title,
         slug: note.slug,
         content: note.content,
+        excerpt: note.excerpt,
         domainId: note.domainId,
         status: note.status,
         persisted: true,

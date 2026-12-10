@@ -31,6 +31,7 @@ export type EditorInitial = {
   title: string;
   slug: string;
   content: string;
+  excerpt: string;
   domainId: string | null;
   status: "draft" | "published";
   persisted: boolean;
@@ -40,6 +41,7 @@ type EditorNote = {
   title: string;
   slug: string;
   content: string;
+  excerpt: string;
   domainId: string | null;
   status: "draft" | "published";
 };
@@ -52,10 +54,13 @@ export function NoteEditor({ initial, domains }: { initial: EditorInitial; domai
   const [slug, setSlug] = useState(initial.slug);
   const [slugTouched, setSlugTouched] = useState(initial.persisted);
   const [domainId, setDomainId] = useState(initial.domainId ?? "");
+  const [excerpt, setExcerpt] = useState(initial.excerpt);
   const [content, setContent] = useState(initial.content);
   const [status, setStatus] = useState(initial.status);
   const [persistedSlug, setPersistedSlug] = useState(initial.persisted ? initial.slug : "");
-  const [saved, setSaved] = useState(snapshot(initial.title, initial.slug, initial.content, initial.domainId ?? ""));
+  const [saved, setSaved] = useState(
+    snapshot(initial.title, initial.slug, initial.content, initial.excerpt, initial.domainId ?? ""),
+  );
   const [mode, setMode] = useState<"edit" | "preview">("edit");
   const [previewHtml, setPreviewHtml] = useState("");
   const [pending, setPending] = useState(false);
@@ -64,7 +69,7 @@ export function NoteEditor({ initial, domains }: { initial: EditorInitial; domai
   const [confirmDelete, setConfirmDelete] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const dirty = snapshot(title, slug, content, domainId) !== saved;
+  const dirty = snapshot(title, slug, content, excerpt, domainId) !== saved;
 
   useEffect(() => {
     if (!parentRef.current || viewRef.current) return;
@@ -156,7 +161,7 @@ export function NoteEditor({ initial, domains }: { initial: EditorInitial; domai
     setPending(true);
     setError("");
     setNotice("");
-    const payload = { title, slug, content, domainId: domainId || null };
+    const payload = { title, slug, content, excerpt, domainId: domainId || null };
     const creating = persistedSlug === "";
     const response = await fetch(creating ? "/api/notes" : `/api/notes/${encodeURIComponent(persistedSlug)}`, {
       method: creating ? "POST" : "PATCH",
@@ -173,7 +178,8 @@ export function NoteEditor({ initial, domains }: { initial: EditorInitial; domai
     setPersistedSlug(note.slug);
     setSlug(note.slug);
     setStatus(note.status);
-    setSaved(snapshot(note.title, note.slug, note.content, note.domainId ?? ""));
+    setExcerpt(note.excerpt);
+    setSaved(snapshot(note.title, note.slug, note.content, note.excerpt, note.domainId ?? ""));
     setNotice("已保存");
     if (note.slug !== persistedSlug) router.replace(`/write/${encodeURIComponent(note.slug)}`);
     router.refresh();
@@ -288,6 +294,16 @@ export function NoteEditor({ initial, domains }: { initial: EditorInitial; domai
             </select>
           </div>
         </div>
+        <div className="space-y-2">
+          <Label htmlFor="excerpt">一句话摘要</Label>
+          <Input
+            id="excerpt"
+            value={excerpt}
+            maxLength={280}
+            placeholder="留空则按正文自动生成；公开列表与 llms.txt 会用到"
+            onChange={(event) => setExcerpt(event.target.value)}
+          />
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant={mode === "edit" ? "secondary" : "ghost"} size="sm" onClick={() => setMode("edit")}>
             编辑
@@ -352,8 +368,8 @@ export function NoteEditor({ initial, domains }: { initial: EditorInitial; domai
   );
 }
 
-function snapshot(title: string, slug: string, content: string, domainId: string): string {
-  return JSON.stringify({ title, slug, content, domainId });
+function snapshot(title: string, slug: string, content: string, excerpt: string, domainId: string): string {
+  return JSON.stringify({ title, slug, content, excerpt, domainId });
 }
 
 function imageFile(list: FileList | undefined | null): File | null {
@@ -402,5 +418,6 @@ function noteOf(value: unknown): EditorNote | null {
   if (!("content" in note) || typeof note.content !== "string") return null;
   if (!("status" in note) || (note.status !== "draft" && note.status !== "published")) return null;
   const domainId = "domainId" in note && (typeof note.domainId === "string" || note.domainId === null) ? note.domainId : null;
-  return { title: note.title, slug: note.slug, content: note.content, domainId, status: note.status };
+  const excerpt = "excerpt" in note && typeof note.excerpt === "string" ? note.excerpt : "";
+  return { title: note.title, slug: note.slug, content: note.content, excerpt, domainId, status: note.status };
 }

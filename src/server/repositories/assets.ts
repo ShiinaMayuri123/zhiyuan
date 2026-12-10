@@ -4,10 +4,10 @@ import path from "node:path";
 import { eq, inArray } from "drizzle-orm";
 import { STORED_NAME } from "@/lib/uploads";
 import type { Viewer } from "../auth/viewer";
-import { assertPublicReader, requireOwner } from "../auth/viewer";
+import { assertPublicReader, isOwner, requireOwner } from "../auth/viewer";
 import { getEnv } from "../env";
 import { getDb } from "../db";
-import { assets } from "../db/schema";
+import { assets, notes } from "../db/schema";
 import { AppError } from "../errors";
 import { randomStoredName, readImageFile } from "../images";
 
@@ -18,9 +18,11 @@ export type AssetRecord = {
   mimeType: string;
   sizeBytes: number;
   noteId: string | null;
+  /** True when the linked note is published; false for drafts or unattached uploads. */
+  publiclyReadable: boolean;
 };
 
-function mapAsset(row: typeof assets.$inferSelect): AssetRecord {
+function mapAsset(row: typeof assets.$inferSelect, publiclyReadable: boolean): AssetRecord {
   return {
     id: row.id,
     storedName: row.storedName,
@@ -28,6 +30,7 @@ function mapAsset(row: typeof assets.$inferSelect): AssetRecord {
     mimeType: row.mimeType,
     sizeBytes: row.sizeBytes,
     noteId: row.noteId,
+    publiclyReadable,
   };
 }
 
@@ -63,21 +66,38 @@ export async function saveAsset(viewer: Viewer, file: File, noteId: string | nul
     .returning();
   const row = rows[0];
   if (!row) throw new AppError(500, "服务器出错了");
-  return mapAsset(row);
+  return mapAsset(row, false);
 }
 
 export async function getAssetByStoredName(viewer: Viewer, storedName: string): Promise<AssetRecord | null> {
   assertPublicReader(viewer);
   if (!STORED_NAME.test(storedName)) return null;
-  const rows = await getDb().select().from(assets).where(eq(assets.storedName, storedName)).limit(1);
+  const rows = await getDb()
+    .select({
+      asset: assets,
+      noteStatus: notes.status,
+    })
+    .from(assets)
+    .leftJoin(notes, eq(assets.noteId, notes.id))
+    .where(eq(assets.storedName, storedName))
+    .limit(1);
   const row = rows[0];
-  return row ? mapAsset(row) : null;
+  if (!row) return null;
+  const publiclyReadable = row.asset.noteId !== null && row.noteStatus === "published";
+  if (publiclyReadable) return mapAsset(row.asset, true);
+  if (isOwner(viewer)) return mapAsset(row.asset, false);
+  return null;
 }
 
 export async function listAllAssets(viewer: Viewer): Promise<AssetRecord[]> {
   requireOwner(viewer);
-  const rows = await getDb().select().from(assets);
-  return rows.map(mapAsset);
+  const rows = await getDb()
+    .select({ asset: assets, noteStatus: notes.status })
+    .from(assets)
+    .leftJoin(notes, eq(assets.noteId, notes.id));
+  return rows.map((row) =>
+    mapAsset(row.asset, row.asset.noteId !== null && row.noteStatus === "published"),
+  );
 }
 
 export async function attachAssetsInContent(viewer: Viewer, noteId: string, content: string): Promise<void> {

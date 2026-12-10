@@ -15,6 +15,7 @@ export const noteWriteSchema = z.object({
   title: z.string().trim().min(1, "请填写标题").max(120, "标题太长"),
   slug: slugSchema,
   content: z.string().max(200_000, "正文太长"),
+  excerpt: z.string().trim().max(280, "摘要太长").optional(),
   domainId: domainIdSchema,
 });
 
