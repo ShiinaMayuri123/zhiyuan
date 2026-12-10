@@ -1,8 +1,16 @@
 import { randomUUID } from "node:crypto";
+import { clientKey, consumeRateLimit } from "@/server/auth/rate-limit";
 import { authenticateApiKey } from "@/server/repositories/access";
 import { handleMcpBody } from "@/server/services/mcp";
 
 export const maxDuration = 120;
+
+function rpcTooMany(): Response {
+  return Response.json(
+    { jsonrpc: "2.0", id: null, error: { code: -32029, message: "请求过多，请稍后再试" } },
+    { status: 429, headers: { "cache-control": "no-store" } },
+  );
+}
 
 function sessionId(request: Request): string {
   const incoming = request.headers.get("mcp-session-id") ?? "";
@@ -37,8 +45,11 @@ function respond(request: Request, body: unknown, session: string): Response {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const ip = clientKey(request);
+  if (!consumeRateLimit(`mcp:ip:${ip}`, 120, 60_000)) return rpcTooMany();
   const auth = await authenticateApiKey(request.headers.get("authorization"));
   if (!auth) return rpcUnauthorized();
+  if (!consumeRateLimit(`mcp:key:${auth.id}`, 60, 60_000)) return rpcTooMany();
   const session = sessionId(request);
   let body: unknown;
   try {

@@ -13,6 +13,7 @@ import { invalidatePublicTextCache } from "../public-text-cache";
 import { scheduleNoteIngest } from "../services/ingest";
 import { syncNoteLinks } from "../services/note-links";
 import type { NoteWrite } from "../validation";
+import { deleteAssetsForNote } from "./assets";
 
 export type NoteRecord = {
   id: string;
@@ -256,9 +257,9 @@ export async function setPublished(viewer: Viewer, slug: string, published: bool
   requireOwner(viewer);
   const current = await getNoteBySlug(viewer, slug);
   if (!current) throw new AppError(404, "没有找到这篇文章");
-  // Recompute from body on publish so older leaky auto-excerpts heal.
+  // Keep a handwritten summary; only re-sanitize unpublished wikilink titles.
   const nextExcerpt = published
-    ? await excerptForNote(current.content, current.title, undefined)
+    ? await excerptForNote(current.content, current.title, current.excerpt)
     : current.excerpt;
   const rows = await getDb()
     .update(notes)
@@ -282,6 +283,7 @@ export async function deleteNote(viewer: Viewer, slug: string): Promise<void> {
   requireOwner(viewer);
   const current = await getNoteBySlug(viewer, slug);
   if (!current) throw new AppError(404, "没有找到这篇文章");
+  await deleteAssetsForNote(viewer, current.id);
   await getDb().delete(notes).where(eq(notes.id, current.id));
   invalidatePublicTextCache();
 }

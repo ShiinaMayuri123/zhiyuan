@@ -1,12 +1,12 @@
 import "server-only";
-import { buildGroundedMessages, citationsFrom, type PromptChunk } from "@/lib/ai-prompt";
+import { buildGroundedMessages, citationsFrom, type GroundedMessage, type PromptChunk } from "@/lib/ai-prompt";
 import type { Viewer } from "../auth/viewer";
 import { requireAccount } from "../auth/viewer";
 import { AppError } from "../errors";
 import { searchChunks } from "../repositories/chunks";
 import { priorMessages, releaseQuestion, reserveQuestion, saveAssistantMessage } from "../repositories/chat";
 import { findUserById } from "../repositories/users";
-import { embedTexts, llmConfigured, streamChat } from "./llm";
+import { embedTexts, llmConfigured, streamChat, type LlmMessage } from "./llm";
 
 export type ChatInput = {
   sessionId: string | null;
@@ -29,31 +29,46 @@ export async function chatResponse(viewer: Viewer, input: ChatInput, signal: Abo
     user.role === "owner"
       ? { role: "owner", userId: user.id, name: user.name, email: user.email }
       : { role: "member", userId: user.id, name: user.name, email: user.email };
-  let queryVector: number[] | null = null;
+
+  let turns: Array<GroundedMessage | LlmMessage> | null = null;
+  let citations: ReturnType<typeof citationsFrom> = [];
+
   try {
-    const embedded = await embedTexts([input.message]);
-    queryVector = embedded?.[0] ?? null;
+    let queryVector: number[] | null = null;
+    try {
+      const embedded = await embedTexts([input.message]);
+      queryVector = embedded?.[0] ?? null;
+    } catch (error: unknown) {
+      console.error("query embed failed", error instanceof Error ? error.message : "error");
+    }
+    const found = await searchChunks(audience, input.message, {
+      domainId: input.domainId,
+      limit: 6,
+      queryVector,
+    });
+    const prompts: PromptChunk[] = found.map((chunk) => ({
+      noteId: chunk.noteId,
+      title: chunk.title,
+      slug: chunk.slug,
+      headingPath: chunk.headingPath,
+      content: chunk.content,
+    }));
+    citations = citationsFrom(prompts);
+    const history = await priorMessages(user.id, reserved.sessionId, reserved.messageId);
+    const grounded = buildGroundedMessages(input.message, prompts);
+    const system = grounded[0];
+    const question = grounded[1];
+    if (!system || !question) throw new AppError(500, "服务器出错了");
+    turns = [system, ...history, question];
   } catch (error: unknown) {
-    console.error("query embed failed", error instanceof Error ? error.message : "error");
+    try {
+      await releaseQuestion(reserved.messageId);
+    } catch (releaseError: unknown) {
+      console.error("quota release failed", releaseError instanceof Error ? releaseError.message : "error");
+    }
+    throw error;
   }
-  const found = await searchChunks(audience, input.message, {
-    domainId: input.domainId,
-    limit: 6,
-    queryVector,
-  });
-  const prompts: PromptChunk[] = found.map((chunk) => ({
-    noteId: chunk.noteId,
-    title: chunk.title,
-    slug: chunk.slug,
-    headingPath: chunk.headingPath,
-    content: chunk.content,
-  }));
-  const citations = citationsFrom(prompts);
-  const history = await priorMessages(user.id, reserved.sessionId, reserved.messageId);
-  const grounded = buildGroundedMessages(input.message, prompts);
-  const system = grounded[0];
-  const question = grounded[1];
-  if (!system || !question) throw new AppError(500, "服务器出错了");
+
   const stream = new ReadableStream({
     async start(controller) {
       const send = (event: string, data: unknown) => controller.enqueue(encodeEvent(event, data));
@@ -61,7 +76,7 @@ export async function chatResponse(viewer: Viewer, input: ChatInput, signal: Abo
       try {
         send("meta", { sessionId: reserved.sessionId, remaining: reserved.remaining, citations });
         let full = "";
-        for await (const token of streamChat([system, ...history, question], signal)) {
+        for await (const token of streamChat(turns!, signal)) {
           produced = true;
           full += token;
           send("token", { text: token });

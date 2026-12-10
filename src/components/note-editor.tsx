@@ -85,6 +85,11 @@ export function NoteEditor({ initial, domains }: { initial: EditorInitial; domai
           syntaxHighlighting(defaultHighlightStyle),
           keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
           EditorView.lineWrapping,
+          EditorView.theme({
+            "@media (max-width: 640px)": {
+              ".cm-gutters": { display: "none" },
+            },
+          }),
           placeholder("从这里开始写。支持 Markdown。输入 [[ 可以补全已有标题。粘贴或拖入图片会直接上传。"),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) setContent(update.state.doc.toString());
@@ -134,6 +139,33 @@ export function NoteEditor({ initial, domains }: { initial: EditorInitial; domai
     }
     window.addEventListener("beforeunload", onLeave);
     return () => window.removeEventListener("beforeunload", onLeave);
+  }, [dirty]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    function onClick(event: MouseEvent) {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const anchor = target.closest("a[href]");
+      if (!(anchor instanceof HTMLAnchorElement)) return;
+      if (anchor.target === "_blank" || anchor.hasAttribute("download")) return;
+      const href = anchor.getAttribute("href");
+      if (!href || href.startsWith("#") || href.startsWith("mailto:") || href.startsWith("javascript:")) return;
+      let url: URL;
+      try {
+        url = new URL(href, window.location.href);
+      } catch {
+        return;
+      }
+      if (url.origin !== window.location.origin) return;
+      if (url.pathname === window.location.pathname && url.search === window.location.search) return;
+      if (!window.confirm("有未保存的修改，确定离开？")) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
   }, [dirty]);
 
   useEffect(() => {
@@ -224,24 +256,26 @@ export function NoteEditor({ initial, domains }: { initial: EditorInitial; domai
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-6 lg:px-0">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link href="/drafts" className="text-sm text-muted-foreground hover:text-foreground">
-          返回草稿
-        </Link>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm text-muted-foreground">{pending ? "正在保存…" : dirty ? "未保存的修改" : notice || "已保存"}</span>
-          <Button type="button" variant="outline" disabled={pending} onClick={() => void save()}>
-            保存
-          </Button>
-          {status === "published" ? (
-            <Button type="button" variant="outline" disabled={pending} onClick={() => void publish(false)}>
-              撤回为草稿
+      <div className="sticky top-0 z-20 -mx-4 mb-2 border-b border-border/80 bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 lg:mx-0 lg:border-0 lg:bg-transparent lg:px-0 lg:py-0 lg:backdrop-blur-none">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Link href="/drafts" className="text-sm text-muted-foreground hover:text-foreground">
+            返回草稿
+          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm text-muted-foreground">{pending ? "正在保存…" : dirty ? "未保存的修改" : notice || "已保存"}</span>
+            <Button type="button" variant="outline" disabled={pending} onClick={() => void save()}>
+              保存
             </Button>
-          ) : (
-            <Button type="button" disabled={pending} onClick={() => void publish(true)}>
-              发布
-            </Button>
-          )}
+            {status === "published" ? (
+              <Button type="button" variant="outline" disabled={pending} onClick={() => void publish(false)}>
+                撤回为草稿
+              </Button>
+            ) : (
+              <Button type="button" disabled={pending} onClick={() => void publish(true)}>
+                发布
+              </Button>
+            )}
+          </div>
         </div>
       </div>
       {status === "published" && persistedSlug ? (

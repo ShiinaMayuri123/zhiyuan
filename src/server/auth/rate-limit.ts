@@ -21,11 +21,19 @@ export function resetRateLimitsForTests(): void {
   buckets.clear();
 }
 
+/**
+ * Client IP for rate limits. Prefer X-Real-IP set by our Nginx to $remote_addr.
+ * Do not trust the left-most X-Forwarded-For hop — clients can spoof it.
+ */
 export function clientKey(request: Request): string {
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
+    const parts = forwarded.split(",").map((part) => part.trim()).filter(Boolean);
+    // When only one hop is present (direct / local), use it; otherwise take the last.
+    const pick = parts.length <= 1 ? parts[0] : parts[parts.length - 1];
+    if (pick) return pick;
   }
-  return request.headers.get("x-real-ip")?.trim() || "unknown";
+  return "unknown";
 }

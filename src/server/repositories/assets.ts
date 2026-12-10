@@ -1,7 +1,7 @@
 import "server-only";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, notInArray, or } from "drizzle-orm";
 import { STORED_NAME } from "@/lib/uploads";
 import type { Viewer } from "../auth/viewer";
 import { assertPublicReader, isOwner, requireOwner } from "../auth/viewer";
@@ -108,6 +108,36 @@ export async function attachAssetsInContent(viewer: Viewer, noteId: string, cont
     const name = match[1];
     if (name) names.add(name);
   }
-  if (names.size === 0) return;
-  await getDb().update(assets).set({ noteId }).where(inArray(assets.storedName, [...names]));
+  const listed = [...names];
+  await getDb().transaction(async (tx) => {
+    if (listed.length > 0) {
+      await tx
+        .update(assets)
+        .set({ noteId })
+        .where(and(inArray(assets.storedName, listed), or(isNull(assets.noteId), eq(assets.noteId, noteId))));
+      await tx
+        .update(assets)
+        .set({ noteId: null })
+        .where(and(eq(assets.noteId, noteId), notInArray(assets.storedName, listed)));
+    } else {
+      await tx.update(assets).set({ noteId: null }).where(eq(assets.noteId, noteId));
+    }
+  });
+}
+
+/** Detach/remove files that belong to a note being deleted. */
+export async function deleteAssetsForNote(viewer: Viewer, noteId: string): Promise<void> {
+  requireOwner(viewer);
+  const rows = await getDb().select().from(assets).where(eq(assets.noteId, noteId));
+  if (rows.length === 0) return;
+  await getDb().delete(assets).where(eq(assets.noteId, noteId));
+  await Promise.all(
+    rows.map(async (row) => {
+      try {
+        await unlink(assetPath(row.storedName));
+      } catch {
+        /* file may already be gone */
+      }
+    }),
+  );
 }
