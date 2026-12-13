@@ -14,7 +14,8 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN npm run build
+# next/font 拉 Google CSS 偶发失败；重试一次即可得到可复现的生产镜像。
+RUN npm run build || (echo "build retry after font fetch failure" && npm run build)
 ENV NODE_ENV=production
 EXPOSE 3000
 ENTRYPOINT ["tini", "--"]

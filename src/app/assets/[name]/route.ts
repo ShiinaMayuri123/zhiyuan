@@ -12,7 +12,10 @@ export async function GET(_request: Request, context: { params: Promise<{ name: 
       headers: {
         "content-type": asset.mimeType,
         "content-length": String(bytes.length),
-        "cache-control": "public, max-age=31536000, immutable",
+        // Short public cache: publish status can change; immutable year-long cache would leak after unpublish.
+        "cache-control": asset.publiclyReadable
+          ? "public, max-age=300, must-revalidate"
+          : "private, no-store",
         "x-content-type-options": "nosniff",
       },
     });

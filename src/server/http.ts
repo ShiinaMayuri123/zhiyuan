@@ -11,15 +11,21 @@ export function jsonOk(body: unknown, status = 200): Response {
 
 export function assertSameOrigin(request: Request): void {
   const origin = request.headers.get("origin");
-  if (!origin) return;
-  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
-  let originHost = "";
-  try {
-    originHost = new URL(origin).host;
-  } catch {
-    throw new AppError(403, "请求来源无效");
+  const hostHeader = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  if (origin) {
+    let originHost = "";
+    try {
+      originHost = new URL(origin).host;
+    } catch {
+      throw new AppError(403, "请求来源无效");
+    }
+    if (!hostHeader || originHost !== hostHeader) throw new AppError(403, "请求来源无效");
+    return;
   }
-  if (!host || originHost !== host) throw new AppError(403, "请求来源无效");
+  const site = request.headers.get("sec-fetch-site");
+  if (site === "same-origin" || site === "none") return;
+  const cookie = request.headers.get("cookie") ?? "";
+  if (cookie.includes("kb_session=")) throw new AppError(403, "请求来源无效");
 }
 
 type RouteContext = { params: Promise<Record<string, string>> };

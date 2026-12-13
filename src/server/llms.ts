@@ -43,7 +43,16 @@ export async function rawMarkdown(slug: string): Promise<string | null> {
 }
 
 export function publicOrigin(request: Request): string {
-  return new URL(request.url).origin;
+  const fallback = new URL(request.url);
+  const proto =
+    request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ||
+    fallback.protocol.replace(":", "");
+  const host =
+    request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
+    request.headers.get("host")?.trim() ||
+    fallback.host;
+  if (!proto || !host) return fallback.origin;
+  return `${proto}://${host}`;
 }
 
 export function markdownResponse(body: string, status = 200): Response {

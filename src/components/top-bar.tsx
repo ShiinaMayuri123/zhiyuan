@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { LogoutButton } from "./logout-button";
 
-type Role = "loading" | "visitor" | "owner";
+type Role = "loading" | "visitor" | "member" | "owner";
 
 export function TopBar({ siteTitle }: { siteTitle: string }) {
   const pathname = usePathname();
@@ -18,8 +18,11 @@ export function TopBar({ siteTitle }: { siteTitle: string }) {
       .then((response) => response.json())
       .then((body: unknown) => {
         if (cancelled) return;
-        const owner = !!body && typeof body === "object" && "role" in body && body.role === "owner";
-        setRole(owner ? "owner" : "visitor");
+        const role =
+          body && typeof body === "object" && "role" in body && (body.role === "owner" || body.role === "member")
+            ? body.role
+            : "visitor";
+        setRole(role);
       })
       .catch(() => {
         if (!cancelled) setRole("visitor");
@@ -42,10 +45,18 @@ export function TopBar({ siteTitle }: { siteTitle: string }) {
           <Link href="/graph" className="px-2 text-sm text-muted-foreground hover:text-foreground">
             星图
           </Link>
+          {role === "owner" || role === "member" ? (
+            <Link href="/ai" data-nav="ai" className="px-2 text-sm text-muted-foreground hover:text-foreground">
+              问答
+            </Link>
+          ) : null}
           {role === "owner" ? (
             <>
               <Link href="/drafts" className="px-2 text-sm text-muted-foreground hover:text-foreground">
                 草稿
+              </Link>
+              <Link href="/admin/access" className="px-2 text-sm text-muted-foreground hover:text-foreground">
+                门禁
               </Link>
               <Link href="/domains" className="px-2 text-sm text-muted-foreground hover:text-foreground">
                 领域
@@ -55,6 +66,8 @@ export function TopBar({ siteTitle }: { siteTitle: string }) {
               </Link>
               <LogoutButton />
             </>
+          ) : role === "member" ? (
+            <LogoutButton />
           ) : (
             <Link href="/login" className={buttonVariants({ variant: "outline", size: "sm" })}>
               登录

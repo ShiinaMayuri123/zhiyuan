@@ -16,6 +16,10 @@ const envSchema = z.object({
   BACKUP_RCLONE_REMOTE: z.string().default(""),
   BACKUP_GIT_REMOTE: z.string().default(""),
   BACKUP_GIT_BRANCH: z.string().trim().min(1).default("main"),
+  LLM_BASE_URL: z.string().trim().min(1).default("https://api.openai.com/v1"),
+  LLM_API_KEY: z.string().default(""),
+  CHAT_MODEL: z.string().trim().min(1).default("gpt-4o-mini"),
+  EMBEDDING_MODEL: z.string().trim().min(1).default("text-embedding-3-small"),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -72,6 +76,10 @@ function readRaw(): Record<string, string | undefined> {
     BACKUP_RCLONE_REMOTE: process.env.BACKUP_RCLONE_REMOTE ?? "",
     BACKUP_GIT_REMOTE: process.env.BACKUP_GIT_REMOTE ?? "",
     BACKUP_GIT_BRANCH: blankToUndefined(process.env.BACKUP_GIT_BRANCH),
+    LLM_BASE_URL: blankToUndefined(process.env.LLM_BASE_URL),
+    LLM_API_KEY: process.env.LLM_API_KEY ?? "",
+    CHAT_MODEL: blankToUndefined(process.env.CHAT_MODEL),
+    EMBEDDING_MODEL: blankToUndefined(process.env.EMBEDDING_MODEL),
   };
 }
 
@@ -90,6 +98,10 @@ const buildFallback: Env = {
   BACKUP_RCLONE_REMOTE: "",
   BACKUP_GIT_REMOTE: "",
   BACKUP_GIT_BRANCH: "main",
+  LLM_BASE_URL: "https://api.openai.com/v1",
+  LLM_API_KEY: "",
+  CHAT_MODEL: "gpt-4o-mini",
+  EMBEDDING_MODEL: "text-embedding-3-small",
 };
 
 export function getEnv(): Env {

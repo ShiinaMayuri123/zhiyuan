@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LocalGraph } from "@/components/local-graph";
 import { MarkdownView } from "@/components/markdown-view";
+import { PublishToggle } from "@/components/publish-toggle";
 import { SiteShell } from "@/components/site-shell";
 import { Toc } from "@/components/toc";
 import { buttonVariants } from "@/components/ui/button";
@@ -73,9 +74,12 @@ export default async function NotePage({ params }: Params) {
         <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
           <h1 className="font-heading text-4xl tracking-tight text-balance">{note.title}</h1>
           {viewer.role === "owner" ? (
-            <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={`/write/${encodeURIComponent(note.slug)}`}>
-              编辑
-            </Link>
+            <span className="flex flex-wrap items-center gap-2">
+              <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={`/write/${encodeURIComponent(note.slug)}`}>
+                编辑
+              </Link>
+              <PublishToggle slug={note.slug} published={note.status === "published"} />
+            </span>
           ) : null}
         </div>
         <div className="mt-6">
